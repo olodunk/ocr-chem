@@ -245,81 +245,58 @@ def analyze_layout():
         
         # PaddleOCR 3.x 返回 Result 对象的生成器
         for res in result:
-            # Result 对象有多个属性，尝试获取检测框和识别结果
-            # 根据官方文档，Result 对象可以通过属性访问
             try:
-                # 尝试获取 JSON 格式的结果
-                if hasattr(res, 'json'):
+                # PaddleOCR 3.x: 数据在 res.json['res'] 下
+                if hasattr(res, 'json') and isinstance(res.json, dict):
                     json_data = res.json
-                    if isinstance(json_data, dict):
-                        # 从 JSON 中提取数据
-                        dt_polys = json_data.get('dt_polys', [])
-                        rec_texts = json_data.get('rec_texts', [])
-                        rec_scores = json_data.get('rec_scores', [])
+                    
+                    # 获取 'res' 字段（包含实际 OCR 结果）
+                    res_data = json_data.get('res', json_data)
+                    
+                    if isinstance(res_data, dict):
+                        # 使用 rec_boxes（矩形框 [x1, y1, x2, y2]）
+                        rec_boxes = res_data.get('rec_boxes', [])
+                        rec_texts = res_data.get('rec_texts', [])
+                        rec_scores = res_data.get('rec_scores', [])
                         
-                        for i, poly in enumerate(dt_polys):
-                            if poly and len(poly) >= 4:
-                                xs = [p[0] for p in poly]
-                                ys = [p[1] for p in poly]
-                                x1, y1 = min(xs), min(ys)
-                                x2, y2 = max(xs), max(ys)
-                                
-                                text = rec_texts[i] if i < len(rec_texts) else ''
-                                score = rec_scores[i] if i < len(rec_scores) else 0.95
-                                
-                                layout_data.append({
-                                    'type': 'text',
-                                    'bbox': [float(x1), float(y1), float(x2), float(y2)],
-                                    'score': round(float(score), 4),
-                                    'text': str(text)
-                                })
-                
-                # 如果没有 json 属性，尝试直接访问属性
-                elif hasattr(res, 'dt_polys') and hasattr(res, 'rec_texts'):
-                    dt_polys = res.dt_polys if hasattr(res, 'dt_polys') else []
-                    rec_texts = res.rec_texts if hasattr(res, 'rec_texts') else []
-                    rec_scores = res.rec_scores if hasattr(res, 'rec_scores') else []
-                    
-                    for i, poly in enumerate(dt_polys):
-                        if poly is not None and len(poly) >= 4:
-                            xs = [p[0] for p in poly]
-                            ys = [p[1] for p in poly]
-                            x1, y1 = min(xs), min(ys)
-                            x2, y2 = max(xs), max(ys)
-                            
-                            text = rec_texts[i] if i < len(rec_texts) else ''
-                            score = rec_scores[i] if i < len(rec_scores) else 0.95
-                            
-                            layout_data.append({
-                                'type': 'text',
-                                'bbox': [float(x1), float(y1), float(x2), float(y2)],
-                                'score': round(float(score), 4),
-                                'text': str(text)
-                            })
-                
-                # 如果 res 是字典类型
-                elif isinstance(res, dict):
-                    dt_polys = res.get('dt_polys', res.get('boxes', []))
-                    rec_texts = res.get('rec_texts', res.get('texts', []))
-                    rec_scores = res.get('rec_scores', res.get('scores', []))
-                    
-                    for i, poly in enumerate(dt_polys):
-                        if poly and len(poly) >= 4:
-                            xs = [p[0] for p in poly]
-                            ys = [p[1] for p in poly]
-                            x1, y1 = min(xs), min(ys)
-                            x2, y2 = max(xs), max(ys)
-                            
-                            text = rec_texts[i] if i < len(rec_texts) else ''
-                            score = rec_scores[i] if i < len(rec_scores) else 0.95
-                            
-                            layout_data.append({
-                                'type': 'text',
-                                'bbox': [float(x1), float(y1), float(x2), float(y2)],
-                                'score': round(float(score), 4),
-                                'text': str(text)
-                            })
-                            
+                        # 如果没有 rec_boxes，尝试 dt_polys
+                        if not rec_boxes:
+                            dt_polys = res_data.get('dt_polys', [])
+                            for i, poly in enumerate(dt_polys):
+                                if poly and len(poly) >= 4:
+                                    try:
+                                        xs = [p[0] for p in poly]
+                                        ys = [p[1] for p in poly]
+                                        x1, y1 = min(xs), min(ys)
+                                        x2, y2 = max(xs), max(ys)
+                                        
+                                        text = rec_texts[i] if i < len(rec_texts) else ''
+                                        score = rec_scores[i] if i < len(rec_scores) else 0.95
+                                        
+                                        layout_data.append({
+                                            'type': 'text',
+                                            'bbox': [float(x1), float(y1), float(x2), float(y2)],
+                                            'score': round(float(score), 4),
+                                            'text': str(text)
+                                        })
+                                    except:
+                                        continue
+                        else:
+                            # rec_boxes 是 [x1, y1, x2, y2] 格式
+                            for i, box in enumerate(rec_boxes):
+                                if box and len(box) >= 4:
+                                    x1, y1, x2, y2 = box[0], box[1], box[2], box[3]
+                                    
+                                    text = rec_texts[i] if i < len(rec_texts) else ''
+                                    score = rec_scores[i] if i < len(rec_scores) else 0.95
+                                    
+                                    layout_data.append({
+                                        'type': 'text',
+                                        'bbox': [float(x1), float(y1), float(x2), float(y2)],
+                                        'score': round(float(score), 4),
+                                        'text': str(text)
+                                    })
+                                    
             except Exception as parse_error:
                 print(f"解析结果时出错: {parse_error}")
                 continue

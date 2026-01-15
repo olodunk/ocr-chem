@@ -1,0 +1,20 @@
+JSON type: <class 'dict'>
+JSON keys: dict_keys(['res'])
+res type: <class 'dict'>
+res keys: dict_keys(['input_path', 'page_index', 'model_settings', 'dt_polys', 'text_det_params', 'text_type', 'textline_orientation_angles', 'text_rec_score_thresh', 'return_word_box', 'rec_texts', 'rec_scores', 'rec_polys', 'rec_boxes'])
+  key=input_path, type=str, len=111
+  key=page_index, type=NoneType, len=N/A
+  key=model_settings, type=dict, len=2
+  key=dt_polys, type=list, len=57
+  key=text_det_params, type=dict, len=6
+  key=text_type, type=str, len=7
+  key=textline_orientation_angles, type=list, len=57
+  key=text_rec_score_thresh, type=float, len=N/A
+  key=return_word_box, type=bool, len=N/A
+  key=rec_texts, type=list, len=57
+    First 3 texts: ['二苯乙二酮的制备', '题目：', '二实验目的：']
+  key=rec_scores, type=list, len=57
+    First 3 scores: [0.9663653373718262, 0.9721751809120178, 0.907664954662323]
+  key=rec_polys, type=list, len=57
+  key=rec_boxes, type=list, len=57
+    First 3 boxes: [[148, 4, 341, 42], [56, 21, 111, 54], [6, 61, 158, 102]]
