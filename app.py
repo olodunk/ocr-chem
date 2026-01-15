@@ -10,21 +10,24 @@ import tempfile
 from PIL import Image
 
 # ============================================================
-# PaddleOCR 3.x OCR 识别
+# LayoutParser 版面分析（使用 PaddleDetection 后端）
 # ============================================================
-from paddleocr import PaddleOCR
+import layoutparser as lp
+import cv2
+import numpy as np
 
 app = Flask(__name__)
 
-# 全局初始化 PaddleOCR 模型 (PaddleOCR 3.x API)
-# 禁用文档方向分类和弯曲校正以提高速度
-print("正在初始化 PaddleOCR 模型...")
-ocr_engine = PaddleOCR(
-    use_doc_orientation_classify=False,
-    use_doc_unwarping=False,
-    use_textline_orientation=False
+# 全局初始化 LayoutParser 模型
+# 使用 PaddleDetection 后端，可识别 Text, Title, List, Table, Figure
+print("正在初始化 LayoutParser 模型...")
+layout_model = lp.PaddleDetectionLayoutModel(
+    config_path='lp://PubLayNet/ppyolov2_r50vd_dcn_365e_publaynet/config',
+    threshold=0.5,
+    label_map={0: "Text", 1: "Title", 2: "List", 3: "Table", 4: "Figure"},
+    enforce_cpu=True
 )
-print("PaddleOCR 模型初始化完成！")
+print("LayoutParser 模型初始化完成！")
 
 # ============================================================
 # 模拟的 LaTeX 响应数据
@@ -236,70 +239,26 @@ def analyze_layout():
         with Image.open(tmp_path) as img:
             img_width, img_height = img.size
         
-        # 调用 PaddleOCR 3.x 进行识别
-        # predict() 返回一个 Result 对象的生成器
-        result = ocr_engine.predict(input=tmp_path)
+        # 使用 OpenCV 读取图片（LayoutParser 需要）
+        image = cv2.imread(tmp_path)
+        image = image[..., ::-1]  # BGR 转 RGB
         
-        # 解析结果，提取文本区域信息
+        # 调用 LayoutParser 进行版面分析
+        layout = layout_model.detect(image)
+        
+        # 解析结果，提取版面区域信息
         layout_data = []
         
-        # PaddleOCR 3.x 返回 Result 对象的生成器
-        for res in result:
-            try:
-                # PaddleOCR 3.x: 数据在 res.json['res'] 下
-                if hasattr(res, 'json') and isinstance(res.json, dict):
-                    json_data = res.json
-                    
-                    # 获取 'res' 字段（包含实际 OCR 结果）
-                    res_data = json_data.get('res', json_data)
-                    
-                    if isinstance(res_data, dict):
-                        # 使用 rec_boxes（矩形框 [x1, y1, x2, y2]）
-                        rec_boxes = res_data.get('rec_boxes', [])
-                        rec_texts = res_data.get('rec_texts', [])
-                        rec_scores = res_data.get('rec_scores', [])
-                        
-                        # 如果没有 rec_boxes，尝试 dt_polys
-                        if not rec_boxes:
-                            dt_polys = res_data.get('dt_polys', [])
-                            for i, poly in enumerate(dt_polys):
-                                if poly and len(poly) >= 4:
-                                    try:
-                                        xs = [p[0] for p in poly]
-                                        ys = [p[1] for p in poly]
-                                        x1, y1 = min(xs), min(ys)
-                                        x2, y2 = max(xs), max(ys)
-                                        
-                                        text = rec_texts[i] if i < len(rec_texts) else ''
-                                        score = rec_scores[i] if i < len(rec_scores) else 0.95
-                                        
-                                        layout_data.append({
-                                            'type': 'text',
-                                            'bbox': [float(x1), float(y1), float(x2), float(y2)],
-                                            'score': round(float(score), 4),
-                                            'text': str(text)
-                                        })
-                                    except:
-                                        continue
-                        else:
-                            # rec_boxes 是 [x1, y1, x2, y2] 格式
-                            for i, box in enumerate(rec_boxes):
-                                if box and len(box) >= 4:
-                                    x1, y1, x2, y2 = box[0], box[1], box[2], box[3]
-                                    
-                                    text = rec_texts[i] if i < len(rec_texts) else ''
-                                    score = rec_scores[i] if i < len(rec_scores) else 0.95
-                                    
-                                    layout_data.append({
-                                        'type': 'text',
-                                        'bbox': [float(x1), float(y1), float(x2), float(y2)],
-                                        'score': round(float(score), 4),
-                                        'text': str(text)
-                                    })
-                                    
-            except Exception as parse_error:
-                print(f"解析结果时出错: {parse_error}")
-                continue
+        for block in layout:
+            # 获取边界框坐标
+            x1, y1, x2, y2 = block.block.coordinates
+            
+            layout_data.append({
+                'type': block.type.lower() if block.type else 'unknown',
+                'bbox': [float(x1), float(y1), float(x2), float(y2)],
+                'score': round(float(block.score), 4) if block.score else 0.95,
+                'text': ''  # LayoutParser 只做版面分析，不做 OCR
+            })
         
         # 清理临时文件
         os.unlink(tmp_path)
